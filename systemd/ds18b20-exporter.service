@@ -1,0 +1,32 @@
+[Unit]
+Description=DS18B20 Prometheus Exporter
+Documentation=https://github.com/yourusername/ds18b20-exporter
+After=network.target
+
+[Service]
+Type=simple
+User=prometheus
+Group=prometheus
+WorkingDirectory=/opt/ds18b20-exporter
+
+ExecStart=/usr/local/bin/ds18b20-exporter \
+    --listen :9000 \
+    --path /sys/bus/w1/devices \
+    --log info
+
+Restart=on-failure
+RestartSec=10s
+
+# Security
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/sys/bus/w1
+
+# Resource limits
+#Limit NoFile=6553
+CPUQuota=50%
+#MemoryLimit=128M
+
+[Install]
+WantedBy=multi-user.target
