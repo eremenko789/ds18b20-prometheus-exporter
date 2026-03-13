@@ -11,6 +11,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"strings"
 )
 
 var (
@@ -18,6 +19,23 @@ var (
 	w1Path     = flag.String("path", "/sys/bus/w1/devices", "Path to 1-wire devices")
 	logLevel   = flag.String("log", "info", "Log level: debug, info, warn, error")
 )
+
+type titlesFlag []string
+
+func (t *titlesFlag) String() string {
+	return strings.Join(*t, ",")
+}
+
+func (t *titlesFlag) Set(value string) error {
+	*t = append(*t, value)
+	return nil
+}
+
+var sensorTitles titlesFlag
+
+func init() {
+	flag.Var(&sensorTitles, "title", "Sensor title in the form 'sensor_id:Title text'. Can be specified multiple times.")
+}
 
 func main() {
 	flag.Parse()
@@ -37,8 +55,22 @@ func main() {
 
 	logger := slog.New(handler)
 	logger.Info("Log level", "level", *logLevel)
+
+	// Parse sensor titles
+	titlesMap := make(map[string]string)
+	for _, raw := range sensorTitles {
+		parts := strings.SplitN(raw, ":", 2)
+		if len(parts) != 2 {
+			logger.Warn("Invalid --title format, expected sensor_id:Title text", "value", raw)
+			continue
+		}
+		sensorID := parts[0]
+		title := parts[1]
+		titlesMap[sensorID] = title
+	}
+
 	// Create collector
-	collector := NewDS18B20Collector(*w1Path, logger)
+	collector := NewDS18B20Collector(*w1Path, logger, titlesMap)
 	if err := prometheus.Register(collector); err != nil {
 		logger.Error("Failed to register collector", "error", err)
 		os.Exit(1)
