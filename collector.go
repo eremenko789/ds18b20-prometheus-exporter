@@ -19,26 +19,28 @@ type DS18B20Collector struct {
 	mu           sync.Mutex
 	lastTemps    map[string]float64
 	lastErrors   map[string]int64
+	titles       map[string]string
 	totalScrapes int64
 	scrapeErrors int64
 }
 
-func NewDS18B20Collector(w1Path string, logger *slog.Logger) *DS18B20Collector {
+func NewDS18B20Collector(w1Path string, logger *slog.Logger, titles map[string]string) *DS18B20Collector {
 	return &DS18B20Collector{
 		w1Path:     w1Path,
 		logger:     logger,
 		lastTemps:  make(map[string]float64),
 		lastErrors: make(map[string]int64),
+		titles:     titles,
 	}
 }
 
 func (c *DS18B20Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- prometheus.NewDesc("ds18b20_temperature_celsius",
 		"DS18B20 temperature in Celsius",
-		[]string{"sensor_id"}, nil)
+		[]string{"sensor_id", "title"}, nil)
 	ch <- prometheus.NewDesc("ds18b20_read_errors_total",
 		"Total read errors for sensor",
-		[]string{"sensor_id"}, nil)
+		[]string{"sensor_id", "title"}, nil)
 	ch <- prometheus.NewDesc("ds18b20_scrapes_total",
 		"Total scrapes", nil, nil)
 	ch <- prometheus.NewDesc("ds18b20_scrape_errors_total",
@@ -82,6 +84,10 @@ func (c *DS18B20Collector) Collect(ch chan<- prometheus.Metric) {
 		sensorID := dir.Name()
 		c.logger.Debug("Reading sensor", "sensor_id", sensorID)
 		temp, err := c.readTemperature(sensorID)
+		title := ""
+		if c.titles != nil {
+			title = c.titles[sensorID]
+		}
 		if err != nil {
 			c.logger.Warn("Failed to read sensor", "sensor_id", sensorID, "error", err)
 			c.lastErrors[sensorID]++
@@ -94,20 +100,20 @@ func (c *DS18B20Collector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(
 			prometheus.NewDesc("ds18b20_temperature_celsius",
 				"DS18B20 temperature in Celsius",
-				[]string{"sensor_id"}, nil),
+				[]string{"sensor_id", "title"}, nil),
 			prometheus.GaugeValue,
 			temp,
-			sensorID,
+			sensorID, title,
 		)
 
 		// Emit error counter
 		ch <- prometheus.MustNewConstMetric(
 			prometheus.NewDesc("ds18b20_read_errors_total",
 				"Total read errors for sensor",
-				[]string{"sensor_id"}, nil),
+				[]string{"sensor_id", "title"}, nil),
 			prometheus.CounterValue,
 			float64(c.lastErrors[sensorID]),
-			sensorID,
+			sensorID, title,
 		)
 	}
 
